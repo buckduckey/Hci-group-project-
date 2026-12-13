@@ -4,7 +4,14 @@ from pathlib import Path
 
 from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
-from LLM import infer_from_data, generate_telemetry_from_persona, InferenceError
+from LLM import (
+    infer_from_data,
+    generate_telemetry_from_persona,
+    validate_telemetry,
+    InferenceError,
+    MODEL,
+    OLLAMA_URL,
+)
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -33,13 +40,13 @@ def parse_daily_hours(value):
     return hours
 
 
-def format_telemetry_prompt(telemetry):
+def format_telemetry_prompt(telemetry, sensor_notes=None):
     """Format stripped telemetry values into the 11-vector prompt for the blind LLM."""
     hours = telemetry['q1']
-    return f"""
+    base = f"""
     Daily Digital Immersion: {hours:g} hours
     Late-night usage: {telemetry.get('q2')}
-    Task Context: {telemetry.get('q3')}
+    Primary Browsing Activity: {telemetry.get('q3')}
     Interaction Cadence: {telemetry.get('q4')}
     Device Telemetry Tracked: {telemetry.get('q5')}
     Keystroke Biometrics Logged: {telemetry.get('q6')}
@@ -49,6 +56,10 @@ def format_telemetry_prompt(telemetry):
     Dark Patterns Present: {telemetry.get('q10')}
     Cross-Device Geolocation Linked: {telemetry.get('q11')}
     """
+    if isinstance(sensor_notes, str) and sensor_notes.strip():
+        clean_notes = " ".join(sensor_notes.split())[:300]
+        base += f"\n    Live Session Measurements: {clean_notes}\n"
+    return base
 
 
 @app.route('/api/infer', methods=['POST'])
@@ -61,10 +72,9 @@ def infer():
     if hours is None:
         return jsonify({"error": f"Q1 must be a number of hours between 0 and {MAX_DAILY_HOURS}."}), 400
 
-    telemetry = dict(data, q1=hours)
-    prompt_text = format_telemetry_prompt(telemetry)
-
     try:
+        telemetry = validate_telemetry(dict(data, q1=hours))
+        prompt_text = format_telemetry_prompt(telemetry, data.get('sensor_notes'))
         result = infer_from_data(prompt_text)
     except InferenceError as err:
         print(f"-> Inference failed: {err}")
@@ -86,10 +96,7 @@ def simulate_persona():
         return jsonify({"error": f"Persona description must be under {MAX_PERSONA_CHARS} characters."}), 400
 
     try:
-        # Step 1: Translate persona description into raw telemetry numbers/booleans/enums
         telemetry = generate_telemetry_from_persona(persona.strip())
-
-        # Step 2: Strip all text descriptors; pass ONLY the raw telemetry to the blind profiler
         stripped_prompt = format_telemetry_prompt(telemetry)
         inference = infer_from_data(stripped_prompt)
     except InferenceError as err:
@@ -104,4 +111,5 @@ def simulate_persona():
 
 if __name__ == '__main__':
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
+    print(f"Starting The Inference Mirror -> Model: {MODEL} | Ollama: {OLLAMA_URL}")
     app.run(debug=True, port=5000)

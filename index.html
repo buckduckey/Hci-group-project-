@@ -7,33 +7,70 @@
     <link rel="preload" href="/static/fonts/SourceSerif4-Roman.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/static/css/style.css">
     <script src="/static/js/app.js" defer></script>
-    <style>
-        .mode-switch { display: flex; gap: 0.5rem; margin: 1.5rem 0 2rem; border-bottom: 1px solid currentColor; padding-bottom: 1rem; }
-        .mode-btn { background: transparent; border: 1px solid currentColor; padding: 0.45rem 0.9rem; font: inherit; cursor: pointer; opacity: 0.65; }
-        .mode-btn[aria-pressed="true"] { opacity: 1; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
-        .persona-box { width: 100%; box-sizing: border-box; font: inherit; padding: 0.75rem; border: 1px solid currentColor; background: transparent; color: inherit; resize: vertical; }
-        .preset-row { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.6rem; }
-        .preset-chip { background: transparent; border: 1px dashed currentColor; padding: 0.25rem 0.6rem; font: inherit; font-size: 0.85em; cursor: pointer; opacity: 0.85; }
-        .preset-chip:hover { opacity: 1; }
-        .mirror-stage { margin-bottom: 1.75rem; padding-bottom: 1.25rem; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
-        .mirror-kicker { font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.7; margin: 0 0 0.35rem; }
-        .telemetry-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.4rem 1rem; list-style: none; padding: 0; margin: 0.5rem 0 0; font-size: 0.9em; }
-        .telemetry-grid li { display: flex; justify-content: space-between; border-bottom: 1px dotted rgba(128, 128, 128, 0.3); padding: 0.2rem 0; }
-    </style>
 </head>
 <body>
     <main class="sheet">
 
         <header class="masthead">
             <h1>The Inference Mirror</h1>
-            <p class="lede">See what a machine could guess about you from the data your devices give away. Describe a typical setup, or test how well an AI reconstructs a hidden persona from raw telemetry alone.</p>
+            <p class="lede">See what a machine could guess about you from the data your devices give away. Configure a setup manually, test a hidden persona, or let the browser observe your live session.</p>
         </header>
 
         <nav class="mode-switch" aria-label="Simulation mode">
-            <button type="button" class="mode-btn" id="modeManualBtn" aria-pressed="true">1. Manual telemetry setup</button>
+            <button type="button" class="mode-btn" id="modeManualBtn" aria-pressed="true">1. Manual telemetry</button>
             <button type="button" class="mode-btn" id="modePersonaBtn" aria-pressed="false">2. Blind persona test</button>
+            <button type="button" class="mode-btn" id="modeLiveBtn" aria-pressed="false">3. Live browser capture</button>
         </nav>
 
+        <!-- MODE 3: LIVE BROWSER CAPTURE -->
+        <form id="liveForm" hidden>
+            <fieldset class="section">
+                <legend class="section-title"><span class="section-mark">&sect;L</span> Live browser sensor stream</legend>
+                <p class="section-intro">Write what you actually browse the internet for below, then leave this tab open in the background while browsing normally (or type in the probe box). The browser captures your real tab switches, typing cadence, scroll velocity, and hardware fingerprint.</p>
+
+                <div class="sensor-hud" aria-live="polite">
+                    <div class="sensor-hud-head">
+                        <span class="sensor-status" id="liveStatusText">Capturing background &amp; page telemetry…</span>
+                        <button type="button" class="preset-chip" id="resetLiveBtn">Reset sensors</button>
+                    </div>
+                    <ul class="telemetry-grid">
+                        <li><span>Session window</span><strong id="hudElapsed">0s (0s in background)</strong></li>
+                        <li><span>Tab switches (`visibilitychange`)</span><strong id="hudTabs">0 switches</strong></li>
+                        <li><span>Keystroke timing (dwell / flight)</span><strong id="hudKeys">Waiting for typing…</strong></li>
+                        <li><span>Peak scroll speed</span><strong id="hudScroll">0 px/s</strong></li>
+                        <li><span>Hardware &amp; battery fingerprint</span><strong id="hudDevice">Reading…</strong></li>
+                        <li><span>AdBlock bait &amp; camera check</span><strong id="hudPrivacy">Checking…</strong></li>
+                    </ul>
+                </div>
+
+                <div class="q">
+                    <span class="q-num" aria-hidden="true">L.1</span>
+                    <div class="q-body">
+                        <label class="q-label" for="liveActivityInput">What do you actually browse the internet for?</label>
+                        <p class="q-help">Required — be specific (e.g., watching YouTube video essays, reading university PDFs, gaming on Discord, comparing flights, scrolling TikTok).</p>
+                        <input type="text" class="persona-box" id="liveActivityInput" maxlength="80" required placeholder="Write what you actually use the internet for…">
+                    </div>
+                </div>
+
+                <div class="q">
+                    <span class="q-num" aria-hidden="true">L.2</span>
+                    <div class="q-body">
+                        <label class="q-label" for="liveScratchpad">Keystroke &amp; scroll rhythm probe (optional — text is discarded)</label>
+                        <p class="q-help">If you didn't switch tabs, type a quick sentence here or scroll the page so the sensor stream records your typing dwell/flight speed.</p>
+                        <input type="text" class="persona-box" id="liveScratchpad" autocomplete="off" placeholder="Type anything here to measure keystroke milliseconds…">
+                    </div>
+                </div>
+            </fieldset>
+
+            <div class="submit-row">
+                <button type="submit" id="runLiveButton" class="submit">
+                    <span class="btn-label">Freeze captured signals &amp; write my bio</span><span class="btn-arrow" aria-hidden="true">&rarr;</span>
+                </button>
+                <p class="submit-note">Combines your real browser measurements with your stated browsing focus to build a blind profile.</p>
+            </div>
+        </form>
+
+        <!-- MODE 2: BLIND PERSONA TEST -->
         <form id="personaForm" hidden>
             <fieldset class="section">
                 <legend class="section-title"><span class="section-mark">&sect;P</span> Describe a person</legend>
@@ -43,12 +80,12 @@
                     <span class="q-num" aria-hidden="true">P.1</span>
                     <div class="q-body">
                         <label class="q-label" for="personaInput">Who is this person, and what are their habits?</label>
-                        <p class="q-help" id="persona-help">Mention their schedule, mood, browsing habits, or privacy awareness—none of these words will be shown to the profiling model.</p>
-                        <textarea class="persona-box" id="personaInput" rows="4" maxlength="1000" required aria-describedby="persona-help" placeholder="e.g., An exhausted university student cramming for finals at 3 AM, impulsively buying snacks online on a phone with no ad blocker."></textarea>
+                        <p class="q-help" id="persona-help">Mention their schedule, mood, what they browse for, or privacy awareness—none of these words will be shown to the profiling model.</p>
+                        <textarea class="persona-box" id="personaInput" rows="4" maxlength="1000" required aria-describedby="persona-help" placeholder="e.g., An exhausted university student cramming for finals at 3 AM, watching coding tutorials and ordering late-night food on a phone with no ad blocker."></textarea>
                         <div class="preset-row" aria-label="Example personas">
-                            <button type="button" class="preset-chip" data-persona="An exhausted university student cramming for finals at 3 AM, rapidly switching tabs and impulsively shopping online with no privacy tools.">Cramming student (3 AM)</button>
-                            <button type="button" class="preset-chip" data-persona="A privacy-conscious investigative journalist reading articles slowly during work hours on a laptop protected by a VPN and ad blocker.">Privacy-minded journalist</button>
-                            <button type="button" class="preset-chip" data-persona="A lonely retiree scrolling social media feeds late at night on a tablet with default settings and countdown-timer ads.">Late-night social scroller</button>
+                            <button type="button" class="preset-chip" data-persona="An exhausted university student cramming for finals at 3 AM, rapidly switching between lecture PDFs, StackOverflow, and snack delivery apps with no privacy tools.">Cramming student (3 AM)</button>
+                            <button type="button" class="preset-chip" data-persona="A privacy-conscious investigative journalist reading policy leaks slowly during work hours on a laptop protected by a VPN and ad blocker.">Privacy-minded journalist</button>
+                            <button type="button" class="preset-chip" data-persona="A competitive gamer staying up past 2 AM on Discord, Twitch streams, and Reddit threads with default browser settings and fast keyboard activity.">Late-night gamer</button>
                         </div>
                     </div>
                 </div>
@@ -58,12 +95,12 @@
                 <button type="submit" id="runPersonaButton" class="submit">
                     <span class="btn-label">Strip descriptors &amp; run blind inference</span><span class="btn-arrow" aria-hidden="true">&rarr;</span>
                 </button>
-                <p class="submit-note">Runs two separate local model passes (telemetry synthesis, then blind profiling), so it takes about 10–15 seconds.</p>
+                <p class="submit-note">Runs two separate model passes (telemetry synthesis, then blind profiling).</p>
             </div>
         </form>
 
+        <!-- MODE 1: MANUAL TELEMETRY SETUP -->
         <form id="profileForm">
-            <!-- Keep your exact existing §1, §2, §3 fieldsets and #runButton here unchanged -->
             <fieldset class="section">
                 <legend class="section-title"><span class="section-mark">&sect;1</span> Your habits</legend>
 
@@ -93,13 +130,9 @@
                 <div class="q">
                     <span class="q-num" aria-hidden="true">1.3</span>
                     <div class="q-body">
-                        <p class="q-label" id="q3-label">What do you mostly do online?</p>
-                        <p class="q-help">Tick one.</p>
-                        <div class="choices" role="radiogroup" aria-labelledby="q3-label">
-                            <label class="choice"><input type="radio" name="q3" value="Shopping" checked> Shopping and paying for things</label>
-                            <label class="choice"><input type="radio" name="q3" value="Social"> Scrolling social media</label>
-                            <label class="choice"><input type="radio" name="q3" value="News"> Reading the news and looking up personal topics</label>
-                        </div>
+                        <label class="q-label" for="q3">What do you mostly browse the internet for?</label>
+                        <p class="q-help" id="q3-help">Write your actual habits (e.g., coding tutorials, YouTube essays, gaming forums, flight deals, crypto charts).</p>
+                        <input type="text" class="persona-box" id="q3" maxlength="80" required aria-describedby="q3-help" placeholder="e.g., Watching YouTube essays, checking Reddit, and comparing tech prices">
                     </div>
                 </div>
 
@@ -209,7 +242,7 @@
                 <button type="submit" id="runButton" class="submit">
                     <span class="btn-label">Show me what it can infer</span><span class="btn-arrow" aria-hidden="true">&rarr;</span>
                 </button>
-                <p class="submit-note">This runs on a small model on this computer, so it may take a few seconds.</p>
+                <p class="submit-note">Sends the configured vector to the blind profiling model.</p>
             </div>
         </form>
 
@@ -222,7 +255,7 @@
         </section>
 
         <footer class="colophon">
-            <p>HCI group project 14. Nothing you enter here is stored or sent anywhere except to the model running on this machine.</p>
+            <p>HCI Group AB6 · The Inference Mirror. Nothing you enter or trigger here is stored externally; all telemetry is processed strictly for your live session.</p>
         </footer>
 
     </main>
