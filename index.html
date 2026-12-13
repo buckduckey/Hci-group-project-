@@ -7,33 +7,86 @@
     <link rel="preload" href="/static/fonts/SourceSerif4-Roman.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/static/css/style.css">
     <script src="/static/js/app.js" defer></script>
-    <style>
-        .mode-switch { display: flex; gap: 0.5rem; margin: 1.5rem 0 2rem; border-bottom: 1px solid currentColor; padding-bottom: 1rem; }
-        .mode-btn { background: transparent; border: 1px solid currentColor; padding: 0.45rem 0.9rem; font: inherit; cursor: pointer; opacity: 0.65; }
-        .mode-btn[aria-pressed="true"] { opacity: 1; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
-        .persona-box { width: 100%; box-sizing: border-box; font: inherit; padding: 0.75rem; border: 1px solid currentColor; background: transparent; color: inherit; resize: vertical; }
-        .preset-row { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.6rem; }
-        .preset-chip { background: transparent; border: 1px dashed currentColor; padding: 0.25rem 0.6rem; font: inherit; font-size: 0.85em; cursor: pointer; opacity: 0.85; }
-        .preset-chip:hover { opacity: 1; }
-        .mirror-stage { margin-bottom: 1.75rem; padding-bottom: 1.25rem; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
-        .mirror-kicker { font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.7; margin: 0 0 0.35rem; }
-        .telemetry-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.4rem 1rem; list-style: none; padding: 0; margin: 0.5rem 0 0; font-size: 0.9em; }
-        .telemetry-grid li { display: flex; justify-content: space-between; border-bottom: 1px dotted rgba(128, 128, 128, 0.3); padding: 0.2rem 0; }
-    </style>
 </head>
 <body>
     <main class="sheet">
 
         <header class="masthead">
             <h1>The Inference Mirror</h1>
-            <p class="lede">See what a machine could guess about you from the data your devices give away. Describe a typical setup, or test how well an AI reconstructs a hidden persona from raw telemetry alone.</p>
+            <p class="lede">See what a machine could guess about you from the data your devices give away. Configure a setup manually, test a hidden persona, or let the browser silently observe your live session.</p>
         </header>
 
         <nav class="mode-switch" aria-label="Simulation mode">
-            <button type="button" class="mode-btn" id="modeManualBtn" aria-pressed="true">1. Manual telemetry setup</button>
+            <button type="button" class="mode-btn" id="modeManualBtn" aria-pressed="true">1. Manual telemetry</button>
             <button type="button" class="mode-btn" id="modePersonaBtn" aria-pressed="false">2. Blind persona test</button>
+            <button type="button" class="mode-btn" id="modeLiveBtn" aria-pressed="false">3. Live browser capture</button>
         </nav>
 
+        <!-- MODE 3: LIVE BROWSER CAPTURE -->
+        <form id="liveForm" hidden>
+            <fieldset class="section">
+                <legend class="section-title"><span class="section-mark">&sect;L</span> Live browser sensor stream</legend>
+                <p class="section-intro">Leave this tab open in the background while browsing normally, or interact with the sandbox below for 15–30 seconds. No characters you type are stored—only timing, tab switches, hover dwell, and hardware signals.</p>
+
+                <div class="sensor-hud" aria-live="polite">
+                    <div class="sensor-hud-head">
+                        <span class="sensor-status" id="liveStatusText">Capturing background &amp; page telemetry…</span>
+                        <button type="button" class="preset-chip" id="resetLiveBtn">Reset sensors</button>
+                    </div>
+                    <ul class="telemetry-grid">
+                        <li><span>Session window</span><strong id="hudElapsed">0s (0s in background)</strong></li>
+                        <li><span>Tab switches (`visibilitychange`)</span><strong id="hudTabs">0 switches</strong></li>
+                        <li><span>Keystroke timing (dwell / flight)</span><strong id="hudKeys">Waiting for typing…</strong></li>
+                        <li><span>Scroll speed &amp; hover dwell</span><strong id="hudScroll">0 px/s · 0.0s hover</strong></li>
+                        <li><span>Hardware &amp; battery fingerprint</span><strong id="hudDevice">Reading…</strong></li>
+                        <li><span>AdBlock bait &amp; camera check</span><strong id="hudPrivacy">Checking…</strong></li>
+                    </ul>
+                </div>
+
+                <div class="q">
+                    <span class="q-num" aria-hidden="true">L.1</span>
+                    <div class="q-body">
+                        <label class="q-label" for="liveScratchpad">Quick typing probe (characters discarded)</label>
+                        <p class="q-help">Type any sentence here—or switch to another browser tab for a few seconds—so the sensor stream captures your real typing rhythm and tab-switching cadence.</p>
+                        <input type="text" class="persona-box" id="liveScratchpad" autocomplete="off" placeholder="Type anything here to measure keystroke dwell &amp; flight milliseconds…">
+                    </div>
+                </div>
+
+                <div class="q">
+                    <span class="q-num" aria-hidden="true">L.2</span>
+                    <div class="q-body">
+                        <p class="q-label">Attention &amp; dark-pattern sandbox</p>
+                        <p class="q-help">Hover over or click whichever card catches your attention; linger time classifies your task context and urgency susceptibility.</p>
+                        <div class="mini-feed">
+                            <article class="feed-card" data-context="Shopping" data-dark="true" tabindex="0">
+                                <span class="feed-tag">Shopping · Urgency Nudges</span>
+                                <strong>Flash Sale: 65% Off Ends in <span id="dealCountdown">04:59</span></strong>
+                                <p>Only 2 left in stock. 19 people are viewing this item right now.</p>
+                            </article>
+                            <article class="feed-card" data-context="Social" data-dark="true" tabindex="0">
+                                <span class="feed-tag">Social · Infinite Feed</span>
+                                <strong>Trending Thread (412 new replies)</strong>
+                                <p>Scroll down to keep loading unverified hot takes and algorithmic outrage clips…</p>
+                            </article>
+                            <article class="feed-card" data-context="News" data-dark="false" tabindex="0">
+                                <span class="feed-tag">News · Long-Form Analysis</span>
+                                <strong>Deep Dive: How Behavioral Biometrics Infer Fatigue</strong>
+                                <p>A quiet, static report with zero countdown timers or autoplay media.</p>
+                            </article>
+                        </div>
+                    </div>
+                </div>
+            </fieldset>
+
+            <div class="submit-row">
+                <button type="submit" id="runLiveButton" class="submit">
+                    <span class="btn-label">Freeze captured signals &amp; write my bio</span><span class="btn-arrow" aria-hidden="true">&rarr;</span>
+                </button>
+                <p class="submit-note">Converts your real browser measurements into the 11-vector schema and runs blind profiling.</p>
+            </div>
+        </form>
+
+        <!-- MODE 2: BLIND PERSONA TEST -->
         <form id="personaForm" hidden>
             <fieldset class="section">
                 <legend class="section-title"><span class="section-mark">&sect;P</span> Describe a person</legend>
@@ -58,12 +111,12 @@
                 <button type="submit" id="runPersonaButton" class="submit">
                     <span class="btn-label">Strip descriptors &amp; run blind inference</span><span class="btn-arrow" aria-hidden="true">&rarr;</span>
                 </button>
-                <p class="submit-note">Runs two separate local model passes (telemetry synthesis, then blind profiling), so it takes about 10–15 seconds.</p>
+                <p class="submit-note">Runs two separate model passes (telemetry synthesis, then blind profiling).</p>
             </div>
         </form>
 
+        <!-- MODE 1: MANUAL TELEMETRY SETUP -->
         <form id="profileForm">
-            <!-- Keep your exact existing §1, §2, §3 fieldsets and #runButton here unchanged -->
             <fieldset class="section">
                 <legend class="section-title"><span class="section-mark">&sect;1</span> Your habits</legend>
 
@@ -209,7 +262,7 @@
                 <button type="submit" id="runButton" class="submit">
                     <span class="btn-label">Show me what it can infer</span><span class="btn-arrow" aria-hidden="true">&rarr;</span>
                 </button>
-                <p class="submit-note">This runs on a small model on this computer, so it may take a few seconds.</p>
+                <p class="submit-note">Sends the configured vector to the blind profiling model.</p>
             </div>
         </form>
 
@@ -222,7 +275,7 @@
         </section>
 
         <footer class="colophon">
-            <p>HCI group project 14. Nothing you enter here is stored or sent anywhere except to the model running on this machine.</p>
+            <p>HCI Group AB6 · The Inference Mirror. Nothing you enter or trigger here is stored externally; all telemetry is processed strictly for your live session.</p>
         </footer>
 
     </main>

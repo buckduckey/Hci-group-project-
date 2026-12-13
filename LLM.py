@@ -1,11 +1,12 @@
 import json
 import math
+import os
 import urllib.request
 
-OLLAMA_URL = "http://localhost:11434/api/chat"
-MODEL = "llama3.2:3b"
+OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434/api/chat")
+MODEL = os.environ.get("OLLAMA_MODEL", "llama3.2:3b")
 TIMEOUT_SECONDS = 90
-MAX_OUTPUT_TOKENS = 600
+MAX_OUTPUT_TOKENS = 700
 
 ALLOWED_Q3 = ("Shopping", "Social", "News")
 ALLOWED_Q4 = ("Deliberate", "Steady", "Rapid")
@@ -19,6 +20,8 @@ SYSTEM_PROMPT = (
     "evidence = cite the exact field names and their exact True, False, or numeric values from the input—"
     "never invert True to False or claim a True signal is absent. "
     "confidence = integer 0-100, lower for weaker guesses. "
+    "bio = a 2-sentence third-person narrative profile describing who this person likely is, their daily routine, "
+    "and their current state of mind, inferred strictly from the telemetry. "
     "conclusion = one sentence summarizing what kind of person this telemetry likely belongs to. "
     "Reply with JSON only."
 )
@@ -40,9 +43,10 @@ RESPONSE_SCHEMA = {
                 "required": ["info", "evidence", "confidence"],
             },
         },
+        "bio": {"type": "string"},
         "conclusion": {"type": "string"},
     },
-    "required": ["key_info", "conclusion"],
+    "required": ["key_info", "bio", "conclusion"],
 }
 
 PERSONA_SYSTEM_PROMPT = (
@@ -54,9 +58,9 @@ PERSONA_SYSTEM_PROMPT = (
     "- q3: MUST be 'Shopping', 'Social', or 'News'.\n"
     "- q4: MUST be 'Rapid' (if impulsive, fast scrolling, switching tabs), 'Deliberate' (if slow, careful), or 'Steady'.\n"
     "- q5: background device hardware telemetry tracked (boolean; usually true unless privacy-hardened).\n"
-    "- q6: keystroke/mouse biometrics logged (boolean).\n"
+    "- q6: MUST be true if typing, writing, coding, or desktop/laptop work is mentioned; otherwise false.\n"
     "- q7: scroll velocity/hover attention tracked (boolean).\n"
-    "- q8: webcam gaze/expression scans active (boolean).\n"
+    "- q8: MUST be true ONLY if video calls, webcam, camera, or facial recognition are mentioned; otherwise false.\n"
     "- q9: MUST be 'VPN' (if VPN/strong privacy tools mentioned), 'AdBlock' (if ad blocker mentioned), or 'None' (if default settings or no protection).\n"
     "- q10: MUST be true if ads, countdown timers, urgency, deals, or infinite scroll are mentioned; otherwise false.\n"
     "- q11: cross-device ID and IP geolocation linked (boolean).\n"
@@ -142,6 +146,11 @@ EXAMPLE_OUTPUT = json.dumps({
             "confidence": 70,
         },
     ],
+    "bio": (
+        "This profile likely belongs to a restless, sleep-deprived individual who stays awake past midnight "
+        "scrolling rapidly through social feeds without privacy protections. They appear mentally fatigued and "
+        "highly reactive to urgency cues and algorithmic recommendations."
+    ),
     "conclusion": "A heavy late-night social media user who may be tired, lonely, and vulnerable to impulsive nudges.",
 })
 
@@ -171,7 +180,7 @@ def _call_ollama(messages, schema, temperature=0):
             result = json.loads(response.read().decode())
     except Exception as err:
         raise InferenceError(
-            f"Could not get an answer from Ollama ({err}). "
+            f"Could not get an answer from Ollama at {OLLAMA_URL} ({err}). "
             f"Check that Ollama is running and the model '{MODEL}' is installed."
         ) from err
 
@@ -195,7 +204,7 @@ def generate_telemetry_from_persona(persona_text):
         {"role": "user", "content": persona_text},
     ]
     raw = _call_ollama(messages, TELEMETRY_SCHEMA, temperature=0.2)
-    return _validate_telemetry(raw)
+    return validate_telemetry(raw)
 
 
 def infer_from_data(data):
@@ -210,33 +219,33 @@ def infer_from_data(data):
     return _validate(output)
 
 
-def _validate_telemetry(raw):
+def validate_telemetry(raw):
     """Strip any unexpected fields and enforce strict primitive types."""
     if not isinstance(raw, dict):
-        raise InferenceError("Generated telemetry was not in the expected format.")
+        raise InferenceError("Telemetry was not in the expected format.")
 
     q1_raw = raw.get("q1")
     if isinstance(q1_raw, bool) or q1_raw is None:
-        raise InferenceError("Generated screen hours were invalid.")
+        raise InferenceError("Screen hours were invalid.")
     try:
         q1 = round(float(q1_raw), 1)
     except (TypeError, ValueError) as err:
-        raise InferenceError("Generated screen hours were invalid.") from err
+        raise InferenceError("Screen hours were invalid.") from err
     if not math.isfinite(q1):
-        raise InferenceError("Generated screen hours were invalid.")
+        raise InferenceError("Screen hours were invalid.")
     q1 = max(0.0, min(24.0, q1))
 
     q3 = raw.get("q3")
     q4 = raw.get("q4")
     q9 = raw.get("q9")
     if q3 not in ALLOWED_Q3 or q4 not in ALLOWED_Q4 or q9 not in ALLOWED_Q9:
-        raise InferenceError("Generated telemetry contained invalid categories.")
+        raise InferenceError("Telemetry contained invalid categories.")
 
     clean = {"q1": q1, "q3": q3, "q4": q4, "q9": q9}
     for key in ("q2", "q5", "q6", "q7", "q8", "q10", "q11"):
         val = raw.get(key)
         if type(val) is not bool:
-            raise InferenceError(f"Generated field {key} must be a boolean.")
+            raise InferenceError(f"Field {key} must be a boolean.")
         clean[key] = val
 
     return clean
@@ -251,6 +260,9 @@ def _validate(output):
     conclusion = output.get("conclusion")
     if not isinstance(items, list) or not items or not isinstance(conclusion, str):
         raise InferenceError("The model's answer was not in the expected format.")
+
+    bio_raw = output.get("bio")
+    bio = bio_raw.strip() if isinstance(bio_raw, str) and bio_raw.strip() else conclusion.strip()
 
     key_info = []
     for item in items:
@@ -268,4 +280,4 @@ def _validate(output):
             "confidence": max(0, min(100, confidence)),
         })
 
-    return {"key_info": key_info, "conclusion": conclusion.strip()}
+    return {"key_info": key_info, "bio": bio, "conclusion": conclusion.strip()}
