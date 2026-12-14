@@ -48,7 +48,7 @@ CASES = {
         "q9": "AdBlock", "q10": True, "q11": True,
     },
     "same hours as the example": {
-        "q1": "9", "q2": False, "q3": "News", "q4": "Deliberate",
+        "q1": "10.5", "q2": False, "q3": "News", "q4": "Deliberate",
         "q5": False, "q6": True, "q7": False, "q8": True,
         "q9": "AdBlock", "q10": False, "q11": True,
     },

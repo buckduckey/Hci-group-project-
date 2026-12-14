@@ -38,8 +38,10 @@ class GroundedEvidence(unittest.TestCase):
 
 
 class UngroundedEvidence(unittest.TestCase):
-    def test_issue_example_nine_hours_is_an_example_leak(self):
-        self.assertEqual(kinds("9 hours of daily digital immersion."), ["example_leak"])
+    def test_hours_from_either_prompt_example_are_an_example_leak(self):
+        for hours in ("10.5", "4.5"):
+            with self.subTest(hours=hours):
+                self.assertEqual(kinds(f"{hours} hours of daily digital immersion."), ["example_leak"])
 
     def test_other_wrong_number(self):
         self.assertEqual(kinds("12 hours of daily use."), ["wrong_number"])
@@ -74,7 +76,7 @@ class WholeAnswer(unittest.TestCase):
         answer = {
             "key_info": [
                 {"info": "a", "evidence": "6 hours of daily use.", "confidence": 50},
-                {"info": "b", "evidence": "9 hours of daily use.", "confidence": 50},
+                {"info": "b", "evidence": "10.5 hours of daily use.", "confidence": 50},
             ],
             "conclusion": "c",
         }
