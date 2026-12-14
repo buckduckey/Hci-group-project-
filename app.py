@@ -1,9 +1,18 @@
+import argparse
+import atexit
 import logging
 import math
+import shutil
+import socket
+import subprocess
+import time
+import urllib.request
 from pathlib import Path
 
 from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
+from waitress import serve
+import LLM
 from LLM import (
     infer_from_data,
     generate_telemetry_from_persona,
@@ -20,6 +29,9 @@ CORS(app)
 
 MAX_DAILY_HOURS = 24
 MAX_PERSONA_CHARS = 1000
+PORT = 5000
+OLLAMA_TAGS_URL = LLM.OLLAMA_URL.replace('/api/chat', '/api/tags')
+OLLAMA_START_SECONDS = 30
 
 
 @app.route('/')
@@ -109,7 +121,70 @@ def simulate_persona():
     })
 
 
-if __name__ == '__main__':
+def ollama_running():
+    try:
+        urllib.request.urlopen(OLLAMA_TAGS_URL, timeout=3).close()
+        return True
+    except OSError:
+        return False
+
+
+def port_in_use(port):
+    with socket.socket() as probe:
+        probe.settimeout(1)
+        return probe.connect_ex(('127.0.0.1', port)) == 0
+
+
+def start_process(command, **options):
+    """Start a helper program and stop it again when the app exits."""
+    process = subprocess.Popen(command, **options)
+    atexit.register(process.terminate)
+    return process
+
+
+def ensure_ollama():
+    """Start `ollama serve` in the background unless Ollama already answers."""
+    if ollama_running():
+        return
+    executable = shutil.which('ollama')
+    if executable is None:
+        raise SystemExit("Ollama is not installed. Get it from https://ollama.com/download")
+
+    print("Starting Ollama...")
+    process = start_process([executable, 'serve'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    deadline = time.monotonic() + OLLAMA_START_SECONDS
+    while not ollama_running():
+        if process.poll() is not None or time.monotonic() > deadline:
+            raise SystemExit("Ollama did not start. Run `ollama serve` to see why.")
+        time.sleep(0.5)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Run The Inference Mirror.")
+    parser.add_argument('--share', action='store_true',
+                        help="also open a public Cloudflare tunnel to the app")
+    args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
+
+    cloudflared = shutil.which('cloudflared') if args.share else None
+    if args.share and cloudflared is None:
+        raise SystemExit("--share needs cloudflared: winget install --id Cloudflare.cloudflared")
+
+    # Checked by hand because Windows lets a second server take a port that is
+    # already in use. This also keeps the tunnel off some other program.
+    if port_in_use(PORT):
+        raise SystemExit(f"Port {PORT} is already in use. Is the app already running?")
+
     print(f"Starting The Inference Mirror -> Model: {MODEL} | Ollama: {OLLAMA_URL}")
-    app.run(debug=True, port=5000)
+    ensure_ollama()
+    if args.share:
+        start_process([cloudflared, 'tunnel', '--url', f'http://127.0.0.1:{PORT}'])
+
+    # Listen on this PC only; other people connect through the tunnel.
+    # Flask's debug server must not be used here: its debugger can run code.
+    print(f"Serving on http://localhost:{PORT} (Ctrl+C to stop)")
+    serve(app, host='127.0.0.1', port=PORT)
+
+
+if __name__ == '__main__':
+    main()

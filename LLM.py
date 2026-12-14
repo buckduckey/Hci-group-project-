@@ -4,7 +4,7 @@ import os
 import urllib.request
 
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434/api/chat")
-MODEL = os.environ.get("OLLAMA_MODEL", "llama3.2:3b")
+MODEL = os.environ.get("OLLAMA_MODEL", "qwen3.5:9b")
 TIMEOUT_SECONDS = 90
 MAX_OUTPUT_TOKENS = 750
 
@@ -205,6 +205,8 @@ def _call_ollama(messages, schema, temperature=0):
         "format": schema,
         "messages": messages,
         "stream": False,
+        # Thinking models would otherwise spend the output limit on reasoning.
+        "think": False,
         "keep_alive": "15m",
         "options": {"temperature": temperature, "num_predict": MAX_OUTPUT_TOKENS},
     }
