@@ -4,7 +4,7 @@
 actually sent and returns the mismatches it can detect mechanically:
 
 - wrong_number   a number that is not the Q1 value
-- example_leak   a wrong number that is the one used in the prompt's example
+- example_leak   a wrong number that is used in one of the prompt's examples
 - wrong_value    a dropdown option that was not the one selected
 - contradiction  a setting described as on when it was off, or the reverse
 - no_citation    evidence that refers to nothing in the form
@@ -58,9 +58,9 @@ NUMBER = r"\d+(?:\.\d+)?"
 
 
 def example_hours():
-    """The Q1 value in the prompt's worked example, read from LLM.py."""
-    match = re.search(r"Immersion:\s*(" + NUMBER + ")", LLM.EXAMPLE_INPUT)
-    return float(match.group(1)) if match else None
+    """The Q1 values in the prompt's worked examples, read from LLM.py."""
+    examples = LLM.EXAMPLE_INPUT_1 + LLM.EXAMPLE_INPUT_2
+    return {float(hours) for hours in re.findall(r"Immersion:\s*(" + NUMBER + ")", examples)}
 
 
 def _says_off(clause):
@@ -80,7 +80,7 @@ def check_evidence(evidence, form):
     for number in re.findall(NUMBER, text):
         cited = True
         if float(number) != actual_hours:
-            kind = "example_leak" if float(number) == example_hours() else "wrong_number"
+            kind = "example_leak" if float(number) in example_hours() else "wrong_number"
             problems.append((kind, f"says {number}, form says {form['q1']} hours"))
     if re.search(HOURS, text):
         cited = True

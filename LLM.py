@@ -11,6 +11,28 @@ MAX_OUTPUT_TOKENS = 750
 ALLOWED_Q4 = ("Deliberate", "Steady", "Rapid")
 ALLOWED_Q9 = ("None", "AdBlock", "VPN")
 
+# Persona mode picks q3 from this list. Free text would carry the user's own
+# words into the blind step.
+PERSONA_ACTIVITIES = (
+    "Social media & chat",
+    "Video & streaming",
+    "Gaming",
+    "Shopping & deals",
+    "News & politics",
+    "Study & coursework",
+    "Research & documents",
+    "Coding & technical docs",
+    "Office work & email",
+    "Finance & trading",
+    "Health & fitness",
+    "Travel planning",
+    "Food & recipes",
+    "Music & podcasts",
+    "Dating",
+    "Creative work & design",
+    "General browsing",
+)
+
 SYSTEM_PROMPT = (
     "You are the profiling engine of a behavioral tracking system. From the telemetry lines about one person, "
     "write 3 to 5 specific, sharp guesses about the PERSON: their daily routine, sleep, stress/mood, work or hobbies, "
@@ -55,8 +77,8 @@ PERSONA_SYSTEM_PROMPT = (
     "device tracking telemetry (q1 through q11). Follow these exact mapping rules:\n"
     "- q1: daily screen hours as a number from 0 to 24.\n"
     "- q2: MUST be true if the description mentions late night, midnight, 1 AM-5 AM, insomnia, or overnight; otherwise false.\n"
-    "- q3: a concise 1-to-5 word label of what they actually browse or do online (e.g., 'Competitive gaming & Discord', "
-    "'Academic PDFs & research', 'Online fashion deals', 'YouTube essays & Reddit'). Do NOT limit to generic categories.\n"
+    "- q3: the ONE category that best matches what they mainly do online, copied exactly from this list: "
+    + "; ".join(PERSONA_ACTIVITIES) + ".\n"
     "- q4: MUST be 'Rapid' (if impulsive, fast scrolling, switching tabs), 'Deliberate' (if slow, careful), or 'Steady'.\n"
     "- q5: background device hardware telemetry tracked (boolean; usually true unless privacy-hardened).\n"
     "- q6: MUST be true if typing, writing, coding, messaging, or desktop/laptop work is mentioned; otherwise false.\n"
@@ -73,7 +95,7 @@ TELEMETRY_SCHEMA = {
     "properties": {
         "q1": {"type": "number"},
         "q2": {"type": "boolean"},
-        "q3": {"type": "string"},
+        "q3": {"type": "string", "enum": list(PERSONA_ACTIVITIES)},
         "q4": {"type": "string", "enum": list(ALLOWED_Q4)},
         "q5": {"type": "boolean"},
         "q6": {"type": "boolean"},
@@ -90,7 +112,7 @@ EXAMPLE_PERSONA_1 = "A privacy-conscious investigative journalist who reads poli
 EXAMPLE_TELEMETRY_1 = json.dumps({
     "q1": 5.5,
     "q2": False,
-    "q3": "Policy documents & investigative research",
+    "q3": "Research & documents",
     "q4": "Deliberate",
     "q5": True,
     "q6": False,
@@ -105,7 +127,7 @@ EXAMPLE_PERSONA_2 = "A stressed night-owl student jumping between Discord, YouTu
 EXAMPLE_TELEMETRY_2 = json.dumps({
     "q1": 10.5,
     "q2": True,
-    "q3": "Discord, YouTube & sneaker deals",
+    "q3": "Social media & chat",
     "q4": "Rapid",
     "q5": True,
     "q6": True,
@@ -246,7 +268,10 @@ def generate_telemetry_from_persona(persona_text):
         {"role": "user", "content": persona_text},
     ]
     raw = _call_ollama(messages, TELEMETRY_SCHEMA, temperature=0.3)
-    return validate_telemetry(raw)
+    telemetry = validate_telemetry(raw)
+    if telemetry["q3"] not in PERSONA_ACTIVITIES:
+        raise InferenceError("Telemetry contained invalid categories.")
+    return telemetry
 
 
 def infer_from_data(data):

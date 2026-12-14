@@ -22,6 +22,7 @@ const modeManualBtn = document.getElementById('modeManualBtn');
 const modePersonaBtn = document.getElementById('modePersonaBtn');
 const modeLiveBtn = document.getElementById('modeLiveBtn');
 const resetLiveBtn = document.getElementById('resetLiveBtn');
+const liveStatusText = document.getElementById('liveStatusText');
 
 const resultCard = document.getElementById('result');
 const resultBody = document.getElementById('resultBody');
@@ -30,6 +31,7 @@ const reportMeta = document.getElementById('reportMeta');
 const IDLE_LABEL = buttonLabel.textContent;
 const PERSONA_IDLE_LABEL = personaButtonLabel.textContent;
 const LIVE_IDLE_LABEL = liveButtonLabel.textContent;
+const LIVE_CAPTURING_STATUS = liveStatusText.textContent;
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 const TELEMETRY_LABELS = {
@@ -65,6 +67,7 @@ const liveState = {
     hardwareSummary: '',
     adBlockDetected: false,
     cameraGranted: false,
+    frozenSnapshot: null,
     hudTimer: null
 };
 
@@ -110,6 +113,8 @@ function initHardwareAndPrivacyProbes() {
 }
 
 function resetLiveSensors() {
+    liveState.frozenSnapshot = null;
+    liveStatusText.textContent = LIVE_CAPTURING_STATUS;
     liveState.startedAt = performance.now();
     liveState.hiddenSince = document.hidden ? performance.now() : null;
     liveState.backgroundMs = 0;
@@ -127,7 +132,21 @@ function resetLiveSensors() {
     updateLiveHud();
 }
 
+// Stops recording until the next reset, so scrolling to the report and reading
+// it do not count as the user's session.
+function freezeLiveSensors() {
+    if (liveState.frozenSnapshot) return;
+    liveState.frozenSnapshot = getLiveSnapshot();
+    liveStatusText.textContent = 'Signals frozen. Reset sensors to capture again.';
+    updateLiveHud();
+}
+
+function isCapturing() {
+    return !liveForm.hidden && !liveState.frozenSnapshot;
+}
+
 document.addEventListener('visibilitychange', () => {
+    if (liveState.frozenSnapshot) return;
     const now = performance.now();
     if (document.hidden) {
         liveState.tabSwitches += 1;
@@ -140,7 +159,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 document.addEventListener('keydown', (e) => {
-    if (liveForm.hidden) return;
+    if (!isCapturing()) return;
     if (e.key === 'Backspace') liveState.backspaceCount += 1;
     if (!liveState.keyDownTimes.has(e.code)) {
         const now = performance.now();
@@ -155,7 +174,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 document.addEventListener('keyup', (e) => {
-    if (liveForm.hidden) return;
+    if (!isCapturing()) return;
     const now = performance.now();
     const downTime = liveState.keyDownTimes.get(e.code);
     if (downTime !== undefined) {
@@ -170,7 +189,7 @@ document.addEventListener('keyup', (e) => {
 });
 
 window.addEventListener('scroll', () => {
-    if (liveForm.hidden) return;
+    if (!isCapturing()) return;
     const now = performance.now();
     const dy = Math.abs(window.scrollY - liveState.lastScrollY);
     const dt = Math.max(16, now - liveState.lastScrollTime) / 1000;
@@ -188,6 +207,7 @@ function avg(arr) {
 }
 
 function getLiveSnapshot() {
+    if (liveState.frozenSnapshot) return liveState.frozenSnapshot;
     const now = performance.now();
     const elapsedSec = Math.max(1, Math.round((now - liveState.startedAt) / 1000));
     const currentBg = liveState.hiddenSince !== null ? now - liveState.hiddenSince : 0;
@@ -333,7 +353,8 @@ function switchMode(mode) {
     modeManualBtn.setAttribute('aria-pressed', String(mode === 'manual'));
     modePersonaBtn.setAttribute('aria-pressed', String(mode === 'persona'));
     modeLiveBtn.setAttribute('aria-pressed', String(mode === 'live'));
-    resultCard.hidden = true;
+    // A running request still needs the card to show its report.
+    if (!runButton.disabled) resultCard.hidden = true;
 
     if (mode === 'live') {
         resetLiveSensors();
@@ -429,6 +450,7 @@ async function runLiveCapture() {
     if (!activityText) return;
 
     setBusy(true);
+    freezeLiveSensors();
 
     const { telemetry, sensorSummary, sensorNotes } = synthesizeTelemetryFromLiveSensors(activityText);
     showWaiting('Passing your real browser telemetry and browsing focus to the blind profiler');
@@ -600,7 +622,6 @@ function showProblem(title, detail) {
 
     resultBody.removeAttribute('aria-busy');
     resultBody.replaceChildren(box);
-    revealReport();
 }
 
 function describeConfidence(pct) {
